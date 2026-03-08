@@ -1,0 +1,33 @@
+---
+- name: Ensure Ollama Data Directory Exists on Hermes
+  become: true
+  file:
+    path: /mnt/hermes/ollama-data
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+
+- name: Pull Ollama image
+  docker_image:
+    name: "{{ ollama_image }}"
+    source: pull
+
+- name: Start Ollama container
+  docker_container:
+    name: ollama
+    image: "{{ ollama_image }}"
+    state: started
+    restart_policy: always
+    published_ports:
+      - "{{ ollama_port }}:11434"
+    device_requests:
+      - driver: nvidia
+        device_ids: ['0', '1'] # Also allow all GPUs
+        capabilities: [['gpu']]
+    volumes:
+      - /mnt/hermes/ollama-data:/root/.ollama
+
+- name: Pull Ollama models
+  shell: "docker exec ollama ollama pull {{ item }}"
+  loop: "{{ ollama_models }}"
+  changed_when: false

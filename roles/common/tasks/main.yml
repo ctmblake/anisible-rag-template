@@ -1,0 +1,47 @@
+---
+- name: Install Docker GPG and Repo
+  become: true
+  apt:
+    name:
+      - ca-certificates
+      - curl
+    state: present
+
+- name: Create Docker Config Directory
+  become: true
+  file:
+    path: /etc/docker
+    state: directory
+
+- name: Relocate Docker root to Hermes NVME Mirror
+  become: true
+  copy:
+    dest: /etc/docker/daemon.json
+    content: |
+      {
+        "data-root": "/mnt/hermes/docker",
+        "default-runtime": "nvidia",
+        "runtimes": {
+          "nvidia": {
+            "path": "nvidia-container-runtime",
+            "runtimeArgs": []
+          }
+        }
+      }
+  notify: restart docker
+
+- name: Install NVIDIA Container Toolkit
+  become: true
+  apt:
+    name: nvidia-container-toolkit
+    state: present
+
+- name: Install Docker CE
+  become: true
+  apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+    state: present
+    update_cache: yes

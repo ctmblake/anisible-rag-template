@@ -1,0 +1,35 @@
+---
+- name: Ensure vLLM Cache Directory Exists on Hermes
+  become: true
+  file:
+    path: /mnt/hermes/cache/huggingface
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+
+- name: Pull vLLM image
+  docker_image:
+    name: "{{ vllm_image }}"
+    source: pull
+
+- name: Start vLLM container
+  docker_container:
+    name: vllm
+    image: "{{ vllm_image }}"
+    state: started
+    restart_policy: always
+    published_ports:
+      - "{{ vllm_port }}:8000"
+    device_requests:
+      - driver: nvidia
+        device_ids: ['0', '1']
+        capabilities: [['gpu']]
+    env:
+      HUGGING_FACE_HUB_TOKEN: "{{ lookup('env', 'HF_TOKEN') | default('') }}"
+    command: >
+      --model {{ vllm_model }}
+      --tensor-parallel-size 2
+      --gpu-memory-utilization 0.95
+      --max-model-len 16384
+    volumes:
+      - /mnt/hermes/cache/huggingface:/root/.cache/huggingface

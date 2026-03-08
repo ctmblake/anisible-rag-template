@@ -1,0 +1,10 @@
+---
+- name: apply netplan
+  become: true
+  command: netplan apply
+
+- name: reboot
+  become: true
+  reboot:
+    msg: "Rebooting for system optimizations"
+    reboot_timeout: 3600

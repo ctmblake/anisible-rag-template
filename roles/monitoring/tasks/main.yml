@@ -1,0 +1,79 @@
+---
+- name: Ensure Prometheus Data Directory Exists on Hermes
+  become: true
+  file:
+    path: "/mnt/hermes/monitoring/prometheus"
+    state: directory
+    owner: 65534 # Prometheus User ID
+    group: 65534
+
+- name: Ensure Grafana Data Directory Exists on Hermes
+  become: true
+  file:
+    path: "/mnt/hermes/monitoring/grafana"
+    state: directory
+    owner: 472 # Grafana User ID
+    group: 472
+
+- name: Deploy Prometheus Config
+  become: true
+  template:
+    src: prometheus.yml.j2
+    dest: /mnt/hermes/monitoring/prometheus/prometheus.yml
+
+- name: Start NVIDIA DCGM Exporter (GPU Metrics)
+  docker_container:
+    name: dcgm-exporter
+    image: "{{ dcgm_exporter_image }}"
+    state: started
+    restart_policy: always
+    published_ports:
+      - "9400:9400"
+    device_requests:
+      - driver: nvidia
+        device_ids: ['0', '1']
+        capabilities: [['gpu']]
+
+- name: Start Node Exporter (Host Metrics)
+  docker_container:
+    name: node-exporter
+    image: "{{ node_exporter_image }}"
+    state: started
+    restart_policy: always
+    published_ports:
+      - "9100:9100"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($|/)'
+
+- name: Start Prometheus
+  docker_container:
+    name: prometheus
+    image: "{{ prometheus_image }}"
+    state: started
+    restart_policy: always
+    published_ports:
+      - "{{ prometheus_port }}:9090"
+    volumes:
+      - /mnt/hermes/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - /mnt/hermes/monitoring/prometheus:/prometheus
+    extra_hosts:
+      host.docker.internal: host-gateway
+
+- name: Start Grafana
+  docker_container:
+    name: grafana
+    image: "{{ grafana_image }}"
+    state: started
+    restart_policy: always
+    published_ports:
+      - "{{ grafana_port }}:3000"
+    volumes:
+      - /mnt/hermes/monitoring/grafana:/var/lib/grafana
+    env:
+      GF_SECURITY_ADMIN_PASSWORD: "admin" # Set a secure password after first login

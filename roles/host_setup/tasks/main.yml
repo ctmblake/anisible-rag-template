@@ -1,0 +1,68 @@
+---
+- name: Optimize 10GbE Interface with Netplan
+  become: true
+  copy:
+    dest: /etc/netplan/01-high-speed.yaml
+    content: |
+      network:
+        version: 2
+        ethernets:
+          {{ primary_interface }}:
+            dhcp4: true
+            mtu: {{ mtu_20gb }}
+          {{ management_interface }}:
+            dhcp4: true
+            addresses: [10.0.1.105/24]
+  notify: apply netplan
+
+- name: Create Netplan Handler
+  set_fact:
+    dummy_fact: true
+  notify: apply netplan
+
+- name: Update apt and install system utilities
+  become: true
+  apt:
+    update_cache: yes
+    name: "{{ dev_packages }}"
+    state: present
+
+- name: Create ZFS Pools (The Olympian Layout)
+  become: true
+  shell: |
+    # Check if pool exists before creating
+    if ! zpool list {{ item.name }} >/dev/null 2>&1; then
+      zpool create -m /mnt/{{ item.name }} {{ item.name }} {{ item.type | default('') }} {% for disk in item.disks %}/dev/disk/by-id/{{ disk }} {% endfor %}
+    fi
+  loop: "{{ zfs_pools }}"
+  changed_when: false
+
+- name: Setup Rustup for dev user
+  become: false
+  shell: |
+    if ! command -v rustc &> /dev/null; then
+      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    fi
+  args:
+    creates: ~/.cargo/bin/rustc
+
+- name: Setup Go environment
+  become: true
+  apt:
+    name: golang-go
+    state: present
+
+- name: Add NVIDIA GPG Key for drivers (v560 for 50-series/40-series)
+  become: true
+  apt_key:
+    url: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-archive-keyring.gpg
+    state: present
+
+- name: Install NVIDIA Drivers (Optimized for Ubuntu 24.04)
+  become: true
+  apt:
+    name:
+      - nvidia-driver-560-open # SOTA open kernel modules for performance
+      - cuda-toolkit-12-6
+    state: present
+  notify: reboot

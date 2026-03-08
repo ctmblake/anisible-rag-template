@@ -1,0 +1,33 @@
+---
+- name: Ensure RAG Data Directories Exist on Hermes
+  become: true
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+  loop:
+    - /mnt/hermes/webui-data
+    - /mnt/hermes/rag_docs
+    - "{{ source_code_dir }}" # Where your code lives
+    - /mnt/artemis/rag_db
+
+- name: Start RAG / Open WebUI
+  docker_container:
+    name: open-webui
+    image: "{{ openwebui_image }}"
+    state: started
+    restart_policy: always
+    published_ports:
+      - "{{ openwebui_port }}:8080"
+    env:
+      OLLAMA_BASE_URL: "http://host.docker.internal:11434"
+      OPENAI_API_BASE_URL: "http://host.docker.internal:8000/v1"
+      CHROMA_DB_PATH: "/mnt/artemis/chroma"
+      DOCS_DIR: "/mnt/hermes/rag_docs"
+    volumes:
+      - /mnt/hermes/webui-data:/app/backend/data
+      - /mnt/artemis/rag_db:/mnt/artemis/chroma
+      - "{{ source_code_dir }}:/app/backend/data/source:ro" # Mount code as Read-Only for RAG
+    extra_hosts:
+      host.docker.internal: host-gateway

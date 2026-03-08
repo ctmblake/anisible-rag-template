@@ -1,0 +1,11 @@
+---
+- name: Setup Olympus (Olymbus) High Performance AI Node
+  hosts: ai_server
+  become: true
+  roles:
+    - host_setup # ZFS, Network, Dev Tools, Drivers
+    - common     # Docker + NVIDIA Toolkit
+    - vllm       # Qwen2.5-Coder (vLLM)
+    - ollama     # Local Models
+    - rag        # Open WebUI + RAG Ingestion
+    - monitoring # Prometheus + Grafana + GPU Metrics

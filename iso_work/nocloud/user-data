@@ -1,0 +1,129 @@
+#cloud-config
+autoinstall:
+  version: 1
+  interactive-sections:
+    - none
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  identity:
+    hostname: olymbus
+    password: "$6$exDY1SdbMBRbe6S.pGptV73U6S.pGptV73U" # Default: ubuntu
+    username: dablake
+  ssh:
+    install-server: true
+    allow-pw: true
+  packages:
+    - openssh-server
+    - lldpd
+    - curl
+    - git
+    - zfsutils-linux # Pre-install ZFS tools for Ansible
+  networking:
+    network:
+      version: 2
+      ethernets:
+        enp52s0: # Intel 1GbE Management Port
+          addresses: [10.0.1.105/24]
+          gateway4: 10.0.1.1
+          nameservers:
+            addresses: [8.8.8.8, 8.8.4.4]
+  storage:
+    config:
+      # --- BOOT DRIVE (zeus) ---
+      - type: disk
+        id: disk-sda
+        match:
+          path: /dev/disk/by-id/ata-CT4000MX500SSD1_2321E6DC4324
+        ptable: gpt
+        wipe: superblock
+        preserve: false
+      - type: partition
+        id: partition-efi
+        device: disk-sda
+        size: 1G
+        flag: boot
+      - type: partition
+        id: partition-boot
+        device: disk-sda
+        size: 2G
+      - type: partition
+        id: partition-root
+        device: disk-sda
+        size: -1
+      - type: format
+        id: format-efi
+        fstype: fat32
+        volume: partition-efi
+      - type: format
+        id: format-boot
+        fstype: ext4
+        volume: partition-boot
+      - type: format
+        id: format-root
+        fstype: ext4
+        volume: partition-root
+      - type: mount
+        id: mount-efi
+        device: format-efi
+        path: /boot/efi
+      - type: mount
+        id: mount-boot
+        device: format-boot
+        path: /boot
+      - type: mount
+        id: mount-root
+        device: format-root
+        path: /
+
+      # --- DATA DRIVES (Cleaned for ZFS) ---
+      - type: disk
+        id: disk-hermes-1
+        match:
+          path: /dev/disk/by-id/nvme-INTEL_SSDPE2KX040T8_PHLJ242004EA4P0VGN
+        wipe: superblock
+        preserve: false
+      - type: disk
+        id: disk-hermes-2
+        match:
+          path: /dev/disk/by-id/nvme-INTEL_SSDPE2KX040T8_PHLJ242004234P0VGN
+        wipe: superblock
+        preserve: false
+      - type: disk
+        id: disk-artemis
+        match:
+          path: /dev/disk/by-id/nvme-PCIe_SSD_19071020480001
+        wipe: superblock
+        preserve: false
+      - type: disk
+        id: disk-athena
+        match:
+          path: /dev/disk/by-id/nvme-CT4000P310SSD8_2521510A391D
+        wipe: superblock
+        preserve: false
+      - type: disk
+        id: disk-hades
+        match:
+          path: /dev/disk/by-id/nvme-Micron_9200_MTFDHAL8TATCW_17391997EA9F
+        wipe: superblock
+        preserve: false
+      - type: disk
+        id: disk-poseidon
+        match:
+          path: /dev/disk/by-id/ata-CT4000MX500SSD1_2322E6DDD269
+        wipe: superblock
+        preserve: false
+
+  user-data:
+    users:
+      - name: dablake
+        gecos: dablake
+        groups: [sudo, docker]
+        shell: /bin/bash
+        sudo: ALL=(ALL) NOPASSWD:ALL
+        lock_passwd: false
+  late-commands:
+    - curtin in-target -- target bash -c "useradd -m -s /bin/bash ansible && echo 'ansible ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/ansible"
+    - curtin in-target -- target bash -c "mkdir -p /home/ansible/.ssh && chmod 700 /home/ansible/.ssh && chown -R ansible:ansible /home/ansible/.ssh"
+  runcmd:
+    - apt-get update
